@@ -1,0 +1,9 @@
+{
+  "name": "kxdc-e2e",
+  "private": true,
+  "type": "module",
+  "description": "K线道场 的浏览器自动化测试 (用本机的 Chrome)",
+  "dependencies": {
+    "puppeteer-core": "^23.11.1"
+  }
+}

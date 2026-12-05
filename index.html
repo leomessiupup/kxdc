@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>K线道场</title>
+<meta name="description" content="Al Brooks 价格行为学习与模拟交易训练：系统课程、识图训练、逐根K线回放">
+<meta name="theme-color" content="#f3f0e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="K线道场">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app"></div>
+<noscript>请开启 JavaScript 后使用。</noscript>
+
+<script src="js/util.js"></script>
+<script src="js/ta.js"></script>
+<script src="js/gen.js"></script>
+<script src="js/fig.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/market.js"></script>
+<script src="js/data/market/index.js"></script>
+<script src="js/course/00-core.js"></script>
+<script src="js/course/10-s1.js"></script>
+<script src="js/course/20-s2.js"></script>
+<script src="js/course/30-s3.js"></script>
+<script src="js/course/40-s4.js"></script>
+<script src="js/course/50-s5.js"></script>
+<script src="js/course/60-s6.js"></script>
+<script src="js/course/70-s7.js"></script>
+<script src="js/course/80-s8.js"></script>
+<script src="js/store.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/ui-core.js"></script>
+<script src="js/ui-learn.js"></script>
+<script src="js/ui-drills.js"></script>
+<script src="js/ui-sim.js"></script>
+<script src="js/ui-review.js"></script>
+<script src="js/ui-me.js"></script>
+<script>
+  window.onerror = function (msg, src, line) {
+    // 出错时给一个看得懂的提示, 而不是白屏
+    var a = document.getElementById('app');
+    if (a && !a.firstChild) a.innerHTML = '<p style="padding:24px;line-height:1.7">页面加载出了点问题，请刷新重试。<br><small style="color:#888">' + String(msg) + ' @' + String(src).split('/').pop() + ':' + line + '</small></p>';
+  };
+  PA.ui.start();
+</script>
+</body>
+</html>
