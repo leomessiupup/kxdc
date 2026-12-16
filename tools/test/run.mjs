@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* K线道场 — 引擎单元测试 (不需要浏览器):  node tools/test/run.mjs
- * 覆盖: 行情数据完整性、均线/K线分类/数K线、合成行情、示意图脚本、撮合引擎、课程内容格式。 */
+ * 覆盖: 行情数据完整性、均线/K线分类/数K线、合成行情、示意图脚本、撮合引擎、仓位计算与凯利公式、课程内容格式。 */
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const load = f => vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
-['js/util.js', 'js/ta.js', 'js/gen.js', 'js/fig.js', 'js/sim.js', 'js/market.js'].forEach(load);
+['js/util.js', 'js/ta.js', 'js/gen.js', 'js/fig.js', 'js/sim.js', 'js/market.js', 'js/pos.js'].forEach(load);
 const PA = globalThis.PA;
 
 let pass = 0, fail = 0;
@@ -250,6 +250,101 @@ section('CSV 导入');
   ok(threw, '坏文件给出错误');
 }
 
+/* ---------- 仓位计算 ---------- */
+section('仓位计算');
+{
+  const P = PA.pos, near = (a, b, name, tol = 1e-6) => ok(Math.abs(a - b) < tol, name, `得到 ${a}, 期望 ${b}`);
+  const ids = new Set();
+  for (const m of P.MARKETS) {
+    ok(m.id && m.name && m.note && m.items.length, '市场 ' + m.id + ' 完整');
+    for (const it of m.items) {
+      ok(!ids.has(it.id), '品种 id 不重复: ' + it.id); ids.add(it.id);
+      ok(it.mult > 0 && it.step > 0 && it.min > 0 && it.tick > 0 && it.lev >= 1 && it.unit && P.CCY[it.ccy], it.id + ' 规格齐全', JSON.stringify(it));
+      ok(it.px.length === 3 && it.px[1] < it.px[0] && it.px[2] > it.px[0], it.id + ' 示例价格是一笔做多');
+      const r = P.calc(Object.assign({ capital: P.DEFAULT_CAPITAL[it.ccy], riskMode: 'pct', riskPct: 1, entry: it.px[0], stop: it.px[1], target: it.px[2] }, it));
+      ok(r.ok && r.side === 'long' && r.target && r.target.rr > 1.5, it.id + ' 示例能算出结果, 盈亏比合理', JSON.stringify(r.target));
+      ok(r.loss <= r.riskAmt * (1 + 1e-9), it.id + ' 亏损不超过设定的风险', `${r.loss} vs ${r.riskAmt}`);
+    }
+  }
+  ok(ids.size >= 60, '品种数量', String(ids.size));
+  ok(['crypto', 'fx', 'metal', 'index', 'cn', 'stock'].every(k => P.market(k).id === k), '六类市场都在');
+
+  // 加密货币: 1000 U, 1% 风险, 100000 入场, 99700 止损, 不计成本 → 10 / 300 = 0.0333 → 取整 0.033
+  const btc = { capital: 1000, riskMode: 'pct', riskPct: 1, entry: 100000, stop: 99700, target: 100900, lev: 10, mult: 1, step: 0.001, min: 0.001, tick: 0.1, fee: 0, feeFix: 0, slip: 0, mmr: 0.4, mode: 'lev', iso: true };
+  let r = P.calc(btc);
+  near(r.qty, 0.033, '按风险倒推数量并向下取整');
+  near(r.loss, 9.9, '止损亏损 = 数量 × 止损距离');
+  near(r.notional, 3300, '名义价值'); near(r.margin, 330, '保证金 = 名义价值 ÷ 杠杆'); near(r.effLev, 3.3, '实际杠杆');
+  near(r.target.rr, 3, '盈亏比'); near(r.target.profit, 29.7, '目标盈利');
+  near(r.liq, 100000 * (1 - 0.1 + 0.004), '做多的逐仓强平价');
+  ok(!r.liqBeforeStop && !r.capped && !r.tooSmall && r.warn.length === 0, '正常情况没有提醒', JSON.stringify(r.warn));
+  // 杠杆不改变风险, 只改变保证金
+  const r50 = P.calc(Object.assign({}, btc, { lev: 50 }));
+  near(r50.loss, r.loss, '换杠杆, 止损亏损不变'); near(r50.margin, 66, '换杠杆, 保证金变小');
+  // 手续费计入: 每 BTC 成本 = (100000 + 99700) × 0.05% = 99.85 → 10 / 399.85 = 0.025
+  r = P.calc(Object.assign({}, btc, { fee: 0.05 }));
+  near(r.qty, 0.025, '手续费会减小仓位'); near(r.cost1, 99.85, '来回手续费'); ok(r.loss <= 10, '含手续费的亏损仍在限额内');
+  ok(r.warn.some(w => w.k === 'cost'), '成本占比过高时提醒');
+  // 做空
+  r = P.calc(Object.assign({}, btc, { stop: 100300, target: 99100 }));
+  ok(r.side === 'short', '止损在上方 = 做空'); near(r.qty, 0.033, '做空数量'); near(r.liq, 100000 * (1 + 0.1 - 0.004), '做空的强平价'); near(r.target.rr, 3, '做空盈亏比');
+  ok(P.calc(Object.assign({}, btc, { target: 99000 })).warn.some(w => w.k === 'target'), '目标在错误的一侧会提醒');
+  // 杠杆太高: 止损还没到就强平
+  r = P.calc(Object.assign({}, btc, { stop: 98500, lev: 100 }));
+  ok(r.liqBeforeStop && r.warn.some(w => w.k === 'liq'), '强平价在止损之前会提醒', JSON.stringify(r.liq));
+  // 保证金不够: 1 倍杠杆最多只能开 0.01 BTC
+  r = P.calc(Object.assign({}, btc, { lev: 1 }));
+  ok(r.capped && Math.abs(r.qty - 0.01) < 1e-9 && r.warn.some(w => w.k === 'margin'), '保证金不够时按上限开', String(r.qty));
+  ok(r.liq == null, '1 倍杠杆没有强平价');
+  // 按金额设定风险
+  near(P.calc(Object.assign({}, btc, { riskMode: 'amt', riskAmt: 30 })).qty, 0.1, '按金额设定风险');
+
+  // 期货: 10 万元, 1%, 螺纹钢 3200 → 3180, 乘数 10 → 每手亏 200 → 5 手
+  const rb = { capital: 100000, riskMode: 'pct', riskPct: 1, entry: 3200, stop: 3180, lev: 10, mult: 10, step: 1, min: 1, tick: 1, fee: 0, feeFix: 0, slip: 0, mode: 'margin' };
+  r = P.calc(rb);
+  near(r.qty, 5, '期货手数'); near(r.notional, 160000, '期货名义价值'); near(r.margin, 16000, '期货保证金'); near(r.distTicks, 20, '止损距离 (跳)');
+  ok(r.liq == null && r.call > 0 && r.call < 3180, '期货给出追保线, 不给逐仓强平价');
+  near(P.calc(Object.assign({}, rb, { slip: 2 })).qty, 4, '滑点 2 跳: 每手亏 220 → 4 手');
+  near(P.calc(Object.assign({}, rb, { feeFix: 5 })).qty, 4, '每手固定手续费');
+  // 一手都开不了: 1 万元做 ES, 止损 10 点 = 500 美元 > 1%
+  r = P.calc({ capital: 10000, riskMode: 'pct', riskPct: 1, entry: 7300, stop: 7290, lev: 15, mult: 50, step: 1, min: 1, tick: 0.25, mode: 'margin' });
+  ok(r.tooSmall && r.qty === 0 && Math.abs(r.minLoss - 500) < 1e-9 && r.warn.some(w => w.k === 'small'), '最小一手的风险超限时提醒');
+  // 风险够, 但保证金连一手都不够: 10 万元做沪深300, 一手保证金约 15 万
+  r = P.calc({ capital: 100000, riskMode: 'pct', riskPct: 1, entry: 4200, stop: 4197, lev: 8.33, mult: 300, step: 1, min: 1, tick: 0.2, mode: 'margin' });
+  ok(r.qty === 0 && r.noMargin && r.qtyRisk === 1 && r.warn.some(w => w.k === 'nomargin') && !r.warn.some(w => w.k === 'small'), '保证金不够开一手时单独提醒', JSON.stringify(r.warn.map(w => w.k)));
+  near(P.calc({ capital: 10000, riskMode: 'pct', riskPct: 1, entry: 7300, stop: 7290, lev: 15, mult: 5, step: 1, min: 1, tick: 0.25, mode: 'margin' }).qty, 2, '换成微型合约就能开');
+
+  // 外汇: 1 万美元, 1%, EURUSD 30 点止损 → 每手 300 美元 → 0.33 手
+  const fx = { capital: 10000, riskMode: 'pct', riskPct: 1, entry: 1.0813, stop: 1.0783, lev: 100, mult: 100000, step: 0.01, min: 0.01, tick: 0.0001, mode: 'lev' };
+  r = P.calc(fx);
+  near(r.qty, 0.33, '外汇手数'); near(r.loss1, 300, '每手每点 10 美元', 1e-6); near(r.notional, 0.33 * 108130, '外汇名义价值', 1e-6);
+  near(P.calc(Object.assign({}, fx, { slip: 1 })).loss1, 310, '点差 1 点 = 每手 10 美元', 1e-6);
+  // 美元/日元: 盈亏是日元, 要除以价格换成美元。40 点 × 10 万 ÷ 149.6 = 267.38 美元
+  r = P.calc({ capital: 10000, riskMode: 'pct', riskPct: 1, entry: 150, stop: 149.6, lev: 100, mult: 100000, step: 0.01, min: 0.01, tick: 0.01, inv: true, mode: 'lev' });
+  near(r.loss1, 0.4 * 100000 / 149.6, '美元在前的货币对: 盈亏折算成美元'); near(r.qty, 0.37, '美元/日元手数'); near(r.notional, 37000, '美元/日元名义价值 = 手数 × 10 万美元');
+
+  ok(!P.calc({ capital: 1000, entry: 100, stop: 100, riskPct: 1 }).ok && !P.calc({ capital: 0, entry: 100, stop: 99, riskPct: 1 }).ok && !P.calc({ capital: 1000, entry: 100, riskPct: 1 }).ok, '输入不全不出结果');
+
+  // 凯利
+  let k = P.kelly(0.5, 2);
+  near(k.f, 0.25, '凯利: 胜率 50% 盈亏比 2 → 25%'); near(k.ev, 0.5, '期望 +0.5R'); near(k.be, 1 / 3, '保本胜率');
+  near(P.kelly(0.4, 3).f, 0.2, '凯利: 胜率 40% 盈亏比 3 → 20%');
+  ok(P.kelly(0.3, 1).f < 0 && P.kelly(0.3, 1).ev < 0, '负期望 → 凯利为负');
+  ok(!P.kelly(0, 2).ok && !P.kelly(0.5, 0).ok && !P.kelly(1, 2).ok, '无效输入');
+  ok(P.growth(0.5, 2, 0.25) > P.growth(0.5, 2, 0.2) && P.growth(0.5, 2, 0.25) > P.growth(0.5, 2, 0.3), '全凯利处增长率最大');
+  ok(P.growth(0.5, 2, 0.125) > 0 && P.growth(0.5, 2, 0.55) < 0, '超过约 2 倍凯利后增长率为负');
+  near(P.runProb(0.5, 1, 1), 0.5, '连亏概率: 1 笔'); near(P.runProb(0.5, 2, 2), 0.25, '连亏概率: 2 笔里连亏 2 笔');
+  near(P.runProb(0.5, 2, 3), 0.375, '连亏概率: 3 笔里出现连亏 2 笔'); ok(P.runProb(0.6, 6, 100) > 0.85 && P.runProb(0.6, 6, 100) < 0.9, '胜率 40% 时 100 笔里连亏 6 笔约 87%', String(P.runProb(0.6, 6, 100)));
+  ok(P.runProb(0.5, 5, 3) === 0, '笔数不够不可能连亏');
+  const s1 = P.simulate({ p: 0.5, b: 2, f: 0.02, n: 100, paths: 800 }), s2 = P.simulate({ p: 0.5, b: 2, f: 0.02, n: 100, paths: 800 }), s3 = P.simulate({ p: 0.5, b: 2, f: 0.25, n: 100, paths: 800 });
+  ok(JSON.stringify(s1) === JSON.stringify(s2), '模拟结果可复现');
+  ok(s1.median > 1.8 && s1.median < 4 && s1.p5 < s1.median && s1.median < s1.p95, '2% 风险 100 笔后的中位数合理', JSON.stringify(s1));
+  ok(s3.ddMedian > s1.ddMedian * 3 && s3.dd30 > 0.9 && s1.dd30 < 0.05, '全凯利的回撤远大于小仓位', JSON.stringify(s3));
+
+  ok(P.fmt(1234567.891, 2) === '1,234,567.89' && P.fmt(100, 2) === '100' && P.fmt(0.033, 3, 3) === '0.033' && P.fmt(5, 0) === '5' && P.fmt(-12.5, 2) === '−12.5' && P.fmt(NaN) === '—', '数字格式', [P.fmt(1234567.891, 2), P.fmt(100, 2), P.fmt(0.033, 3, 3), P.fmt(-12.5, 2)].join(' | '));
+  ok(P.decimals(0.001) === 3 && P.decimals(1) === 0 && P.decimals(0.00001) === 5, '小数位数');
+}
+
 /* ---------- 课程内容 ---------- */
 if (fs.existsSync(path.join(ROOT, 'js/course'))) {
   const files = fs.readdirSync(path.join(ROOT, 'js/course')).filter(f => f.endsWith('.js')).sort();
@@ -270,6 +365,7 @@ if (fs.existsSync(path.join(ROOT, 'js/course'))) {
         ok(Array.isArray(u.quiz) && u.quiz.length >= 3, u.id + ' 至少 3 道测验', String(u.quiz && u.quiz.length));
         for (const c of u.cards) {
           ok(c.h && c.p, u.id + ' 卡片有标题和正文');
+          for (const f of (c.figs || [])) { figs++; try { const b = PA.fig.build(f); ok(b.bars.length >= 3, u.id + ' 示意图有K线'); for (const m of b.marks) for (const k of ['i', 'i1', 'i2']) if (m[k] != null) ok(m[k] >= 0 && m[k] < b.bars.length, u.id + ' 标注没有画到图外', `${c.h}: ${JSON.stringify(m)}`); } catch (e) { ok(false, u.id + ' 示意图「' + c.h + '」', e.message); } }
           if (c.fig) { figs++; try { const b = PA.fig.build(c.fig); ok(b.bars.length >= 3, u.id + ' 示意图有K线'); for (const m of b.marks) for (const k of ['i', 'i1', 'i2']) if (m[k] != null) ok(m[k] >= 0 && m[k] < b.bars.length, u.id + ' 标注没有画到图外', `${c.h}: ${JSON.stringify(m)}`); } catch (e) { ok(false, u.id + ' 示意图「' + c.h + '」', e.message); } }
         }
         for (const q of u.quiz) {
@@ -283,6 +379,9 @@ if (fs.existsSync(path.join(ROOT, 'js/course'))) {
         for (const t of (u.terms || [])) { terms++; ok(t.length === 3 && t[0] && t[1] && t[2], u.id + ' 术语三项齐全', JSON.stringify(t)); }
       }
     }
+    ok(C.TRACKS.length === 2 && C.all('pa').length === 36 && C.all('smc').length >= 12 && C.all().length === C.all('pa').length + C.all('smc').length, '两条课程线', `${C.all('pa').length} + ${C.all('smc').length}`);
+    ok(C.next('plan') === null && C.next('smc-vs-pa') === null && C.next('smc-intro').id === 'structure', '下一课不会跨课程线');
+    ok(C.stageLabel(C.stage('s3')) === '第三阶段' && C.stageLabel(C.stage('m2')) === 'ICT / SMC · 第二阶段', '阶段名称');
     // (选项在页面上会随机打乱, 所以这里不检查正确答案的位置分布)
     console.log(`    ${C.stages.length} 个阶段, ${units} 个单元, ${figs} 张示意图, ${quiz} 道题, ${terms} 个术语`);
   }

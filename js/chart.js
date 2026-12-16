@@ -197,7 +197,6 @@
           ctx.strokeStyle = alpha(bc, 0.7); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
           ctx.strokeRect(Math.round(bx1) + 0.5, Math.round(by1) + 0.5, Math.round(bx2 - bx1), Math.round(by2 - by1));
           ctx.setLineDash([]);
-          if (m.text) { ctx.fillStyle = bc; ctx.font = '600 12px ' + FONT; ctx.textAlign = 'center'; ctx.fillText(m.text, (bx1 + bx2) / 2, by1 - 9); }
         } else if (m.t === 'hi') {
           var hb = bars[m.i];
           if (!hb) return;
@@ -291,6 +290,40 @@
             placed.push({ x: hxr - hw2 / 2, y: hty, hw: hw2 / 2 + 3 });
           }
         }
+      });
+
+      // 矩形的文字: 画在K线上面, 依次试 框上方 → 框内 → 框下方, 挑一个不压住K线和其他文字的位置
+      marks.forEach(function (m) {
+        if (m.t !== 'box' || !m.text) return;
+        var bx1 = X(m.i1) - barW / 2, bx2 = X(m.i2) + barW / 2, by1 = Y(Math.max(m.p1, m.p2)), by2 = Y(Math.min(m.p1, m.p2));
+        ctx.font = '600 12px ' + FONT; ctx.textAlign = 'center';
+        var hw = ctx.measureText(m.text).width / 2 + 3, cx = (bx1 + bx2) / 2, xl = bx1 + hw + 3, xr = bx2 - hw - 3;
+        var inside = by2 - by1 >= 18 && bx2 - bx1 >= hw * 2 + 6;
+        var cands = [[cx, by1 - 9]];
+        if (inside) cands.push([xr, by1 + 10], [xl, by1 + 10]);
+        cands.push([xr, by1 - 9], [xl, by1 - 9], [cx, by2 + 10], [xr, by2 + 10], [xl, by2 + 10]);
+        if (inside) cands.push([xr, by2 - 9], [xl, by2 - 9]);
+        function free(x, y) {
+          if (y < padT + 7 || y > padT + plotH - 7 || x - hw < padL || x + hw > padL + plotW) return false;
+          for (var j = iMin; j <= iMax; j++) {
+            if (Math.abs(X(j) - x) >= hw + bw / 2 + 1) continue;
+            if (Y(bars[j].h) - 2 < y + 7 && Y(bars[j].l) + 2 > y - 7) return false;
+          }
+          for (var k = 0; k < placed.length; k++) if (Math.abs(placed[k].x - x) < placed[k].hw + hw && Math.abs(placed[k].y - y) < 14) return false;
+          for (var a = 0; a < marks.length; a++) {                      // 给入场箭头和它的文字留出位置
+            var am = marks[a], ab = bars[am.i];
+            if ((am.t !== 'buy' && am.t !== 'sell') || !ab || Math.abs(X(am.i) - x) >= hw + (am.text ? 34 : 10)) continue;
+            var a1 = am.t === 'buy' ? Y(ab.l) : Y(ab.h) - (am.text ? 42 : 22), a2 = am.t === 'buy' ? Y(ab.l) + (am.text ? 42 : 22) : Y(ab.h);
+            if (a1 < y + 7 && a2 > y - 7) return false;
+          }
+          return true;
+        }
+        var pick = null;
+        for (var q = 0; q < cands.length && !pick; q++) if (free(cands[q][0], cands[q][1])) pick = cands[q];
+        if (!pick) { pick = cands[0]; ctx.fillStyle = alpha(col.bg, 0.86); ctx.fillRect(pick[0] - hw, pick[1] - 8, hw * 2, 15); }
+        ctx.fillStyle = tone(m.color || 'accent');
+        ctx.fillText(m.text, pick[0], pick[1]);
+        placed.push({ x: pick[0], y: pick[1], hw: hw });
       });
 
       // 已完成的交易

@@ -9,6 +9,7 @@
     { id: 'learn', label: '学习', icon: 'book' },
     { id: 'drills', label: '训练', icon: 'target' },
     { id: 'sim', label: '模拟', icon: 'candles' },
+    { id: 'pos', label: '仓位', icon: 'calc' },
     { id: 'review', label: '复习', icon: 'cards' },
     { id: 'me', label: '我的', icon: 'user' }
   ];

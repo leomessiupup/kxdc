@@ -133,13 +133,15 @@
 
     /* 学习进度 */
     page.appendChild(h('div', { class: 'sec-h' }, h('h3', { text: '学习进度' }), h('span', { class: 'tiny muted', text: '已读 ' + read + ' / ' + units.length + ' 课 · ' + stars + ' / ' + units.length * 3 + ' 星' })));
-    page.appendChild(h('div', { class: 'card', style: 'padding:6px 16px' }, C.stages.map(function (sg) {
-      var r = 0, s3 = 0;
-      sg.units.forEach(function (u) { var p = S.unit(u.id); if (p && p.read) r++; if (p) s3 += p.stars || 0; });
-      return h('div', { class: 'row', style: 'padding:10px 0;border-bottom:1px solid var(--line)' },
-        h('div', { style: 'width:150px;flex:none;font-weight:600;font-size:14px', text: '第' + sg.no + '阶段 ' + sg.title }),
-        h('div', { class: 'bar grow' }, h('i', { style: 'width:' + Math.round(r / sg.units.length * 100) + '%' })),
-        h('span', { class: 'tiny muted num', style: 'width:92px;text-align:right;flex:none', text: r + '/' + sg.units.length + ' 课 · ' + s3 + ' 星' }));
+    page.appendChild(h('div', { class: 'card', style: 'padding:6px 16px' }, C.TRACKS.map(function (tk) {
+      return [h('div', { class: 'tiny muted', style: 'padding:12px 0 2px;font-weight:700;letter-spacing:.04em', text: tk.name + ' · ' + tk.by })].concat(C.stagesOf(tk.id).map(function (sg) {
+        var r = 0, s3 = 0;
+        sg.units.forEach(function (u) { var p = S.unit(u.id); if (p && p.read) r++; if (p) s3 += p.stars || 0; });
+        return h('div', { class: 'row', style: 'padding:10px 0;border-bottom:1px solid var(--line)' },
+          h('div', { style: 'width:150px;flex:none;font-weight:600;font-size:14px', text: '第' + sg.no + '阶段 ' + sg.title }),
+          h('div', { class: 'bar grow' }, h('i', { style: 'width:' + Math.round(r / sg.units.length * 100) + '%' })),
+          h('span', { class: 'tiny muted num', style: 'width:92px;text-align:right;flex:none', text: r + '/' + sg.units.length + ' 课 · ' + s3 + ' 星' }));
+      }));
     })));
 
     /* 模拟交易 */
@@ -207,8 +209,10 @@
 
     page.appendChild(h('div', { class: 'sec-h' }, h('h3', { text: '关于' })));
     page.appendChild(h('div', { class: 'card pad prose', html: PA.rich(
-      '**K线道场** 是一个帮助自学 Al Brooks 价格行为方法的练习工具：先读课文，再做专项训练，最后在真实历史行情上逐根回放、模拟交易。\n\n' +
+      '**K线道场** 是一个帮助自学 Al Brooks 价格行为方法和 ICT / SMC 概念的练习工具：先读课文，再做专项训练，然后在真实历史行情上逐根回放、模拟交易，下单前用「仓位」页算清楚该开多少。\n\n' +
       '- 课程内容是按 Brooks 公开著作与课程的体系，用自己的话整理的学习笔记，**不是官方教材**，也不能替代原著。想系统学习，请阅读他的《Trading Price Action》三部曲和 Brooks Trading Course。\n' +
+      '- 「ICT / SMC」课程线是对 Inner Circle Trader 公开教学和交易社区常用概念的学习整理，同样**不是官方教材**。其中关于「机构」「算法」的说法无法验证，请把它当作一套描述价格的词汇，用自己的统计来检验。\n' +
+      '- 「仓位」页里的合约规格、保证金比例和手续费是常见取值，会随交易所和经纪商调整，**下单前以实际为准**。\n' +
       '- 模拟撮合只使用开高低收四个价格，没有滑点、手续费和流动性的影响，成绩会比实盘**乐观**。\n' +
       '- 内置行情是公开的历史数据，仅用于练习；本工具不提供任何实时行情。\n' +
       '- 这里的一切都**不构成投资建议**。交易有风险，绝大多数日内交易者是亏损的。') }));

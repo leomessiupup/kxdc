@@ -2,8 +2,8 @@
 (function () {
   var PA = window.PA, h = PA.h, UI = PA.ui, S = PA.store, C = PA.course;
 
-  function nextUnit() {
-    var all = C.all(), i;
+  function nextUnit(track) {
+    var all = C.all(track), i;
     for (i = 0; i < all.length; i++) { var u = S.unit(all[i].id); if (!u || !u.read) return { u: all[i], why: 'read' }; }
     for (i = 0; i < all.length; i++) { var p = S.unit(all[i].id); if (!p.stars) return { u: all[i], why: 'quiz' }; }
     for (i = 0; i < all.length; i++) if (S.unit(all[i].id).stars < 3) return { u: all[i], why: 'perfect' };
@@ -12,23 +12,31 @@
 
   /* ---------- 首页 ---------- */
   UI.route('learn', function (args, view) {
-    var all = C.all();
+    var track = C.track(S.get('track'));
+    var all = C.all(track.id);
     var read = all.filter(function (u) { var p = S.unit(u.id); return p && p.read; }).length;
-    var rank = S.rank(), due = S.srsDue().length, nx = nextUnit();
+    var rank = S.rank(), due = S.srsDue().length, nx = nextUnit(track.id);
     var page = h('div', { class: 'page' });
 
     page.appendChild(h('div', { class: 'hero' },
-      h('div', { class: 'brand' }, 'K线道场', h('small', { text: 'Al Brooks 价格行为 · 学习与模拟训练' })),
+      h('div', { class: 'brand' }, 'K线道场', h('small', { text: '价格行为 · ICT / SMC · 模拟训练 · 仓位计算' })),
       h('div', { class: 'pulse' },
         h('div', null, h('b', { text: String(S.streak()) }), h('span', { text: '连续天数' })),
         h('div', null, h('b', { text: read + '/' + all.length }), h('span', { text: '已学单元' })),
         h('div', null, h('b', { text: String(rank.xp) }), h('span', { text: rank.title })))));
 
+    page.appendChild(h('div', { class: 'tracks', id: 'tracks', role: 'tablist', 'aria-label': '课程线' }, C.TRACKS.map(function (t) {
+      var us = C.all(t.id), done = us.filter(function (u) { var p = S.unit(u.id); return p && p.read; }).length;
+      return h('button', { class: 'track' + (t.id === track.id ? ' on' : ''), role: 'tab', 'aria-selected': String(t.id === track.id), 'data-track': t.id, onclick: function () { if (t.id !== track.id) { S.set('track', t.id); UI.go('learn'); } } },
+        h('b', { text: t.name }), h('span', { text: t.by + ' · ' + done + ' / ' + us.length + ' 课' }));
+    })));
+    page.appendChild(h('p', { class: 'note mt8', text: track.sub }));
+
     if (nx) {
       var label = nx.why === 'read' ? (read ? '继续学习' : '从这里开始') : nx.why === 'quiz' ? '还没做测验' : '冲击三星';
       page.appendChild(h('button', { class: 'continue', id: 'continue', onclick: function () { UI.go((nx.why === 'read' ? 'unit/' : 'quiz/') + nx.u.id); } },
         h('div', { class: 'grow' },
-          h('div', { class: 'k', text: label + ' · 第' + C.stage(nx.u.stage).no + '阶段' }),
+          h('div', { class: 'k', text: label + ' · ' + C.stageLabel(C.stage(nx.u.stage)) }),
           h('div', { class: 't', text: nx.u.t }),
           h('div', { class: 'd', text: nx.u.d })),
         h('div', { class: 'go' }, PA.icon('next', 22))));
@@ -36,9 +44,10 @@
     page.appendChild(h('div', { class: 'quick' },
       h('button', { class: 'card', onclick: function () { UI.go('sim'); } }, h('b', { text: '模拟交易' }), h('span', { text: '逐根回放真实行情' })),
       h('button', { class: 'card', onclick: function () { UI.go('drills'); } }, h('b', { text: '识图训练' }), h('span', { text: '把定义练成直觉' })),
+      h('button', { class: 'card', onclick: function () { UI.go('pos'); } }, h('b', { text: '仓位计算' }), h('span', { text: '凯利公式、杠杆与保证金' })),
       h('button', { class: 'card', onclick: function () { UI.go('review'); } }, h('b', { text: due ? due + ' 张待复习' : '复习' }), h('span', { text: '按记忆曲线回顾' }))));
 
-    C.stages.forEach(function (st) {
+    C.stagesOf(track.id).forEach(function (st) {
       var done = st.units.filter(function (u) { var p = S.unit(u.id); return p && p.stars; }).length;
       var sec = h('section', { class: 'stage' },
         h('div', { class: 'stage-h' },
@@ -55,7 +64,7 @@
       });
       page.appendChild(sec);
     });
-    page.appendChild(h('p', { class: 'note mt32', text: '本应用是个人学习辅助工具，内容是对 Al Brooks 价格行为方法的学习整理，并非官方教材，也不构成任何投资建议。文中的百分比是经验性的估计。' }));
+    page.appendChild(h('p', { class: 'note mt32', text: '本应用是个人学习辅助工具，内容是对 Al Brooks 价格行为方法和 ICT / SMC 概念的学习整理，并非官方教材，也不构成任何投资建议。文中的百分比是经验性的估计。' }));
     view.appendChild(page);
   });
 
@@ -72,7 +81,7 @@
     var st = C.stage(u.stage), prog = S.unit(u.id);
     var page = h('div', { class: 'page' }, UI.topbar('', 'learn'));
     page.appendChild(h('header', { class: 'lesson-head' },
-      h('div', { class: 'lesson-kicker', text: '第' + st.no + '阶段 · ' + st.title + ' · 第 ' + u.no + ' 课' }),
+      h('div', { class: 'lesson-kicker', text: C.stageLabel(st) + ' · ' + st.title + ' · 第 ' + u.no + ' 课' }),
       h('h1', { class: 'lesson-title', text: u.t }),
       h('p', { class: 'lesson-desc', text: u.d })));
     u.cards.forEach(function (c) { page.appendChild(card(c)); });

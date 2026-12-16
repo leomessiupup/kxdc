@@ -23,6 +23,24 @@ await sleep(300);
 console.log('学习');
 ok(await count('.u-row') === 36, '目录应有 36 课, 实际 ' + await count('.u-row'));
 await S('01-learn');
+// 切到 ICT / SMC 课程线, 再切回来
+ok(await count('.track') === 2, '两条课程线');
+await tap(page, '.track[data-track="smc"]');
+await sleep(300);
+ok(await count('.u-row') === 15, 'ICT / SMC 应有 15 课, 实际 ' + await count('.u-row'));
+ok((await text('.track.on b')) === 'ICT / SMC', '当前课程线高亮');
+await S('01-learn-smc');
+await tap(page, '#continue');
+await sleep(300);
+ok((await text('.lesson-kicker')).startsWith('ICT / SMC · 第一阶段'), '从 ICT / SMC 的第一课开始: ' + await text('.lesson-kicker'));
+await go(page, 'unit/model');
+await sleep(300);
+ok(await count('.figure canvas') === 2, '入场模型一课有两张示意图');
+await S('02-unit-smc');
+await go(page, 'learn');
+await tap(page, '.track[data-track="pa"]');
+await sleep(250);
+ok(await count('.u-row') === 36, '切回价格行为');
 await go(page, 'unit/pa-intro');
 ok((await text('.lesson-title')) !== null, '课文标题');
 await sleep(300);
@@ -189,6 +207,72 @@ for (const ds of ['syn', 'spx-d', 'btc60']) {
   await sleep(500);
   if (ds === 'syn') await S('15-review-syn');
 }
+
+/* ---- 仓位 ---- */
+console.log('仓位');
+const setv = (sel, v) => page.evaluate((s, x) => { const e = document.querySelector(s); e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); }, sel, String(v));
+await go(page, 'pos', 400);
+ok(await count('#pos-markets .chip') === 6, '六类市场');
+ok((await text('#pos-side')) === '做多' && (await text('#pos-qty')).startsWith('0.022'), '默认示例: BTC 做多 0.022, 实际 ' + await text('#pos-qty'));
+ok(await count('#k-chart svg path') === 1 && await count('#k-compare tr') === 5 && await count('#k-streak tr') === 7, '凯利曲线和两张表');
+await S('15-pos');
+// 自己填: 1000 U, 2%, 100000 入场, 99500 止损, 不设目标 → 20 / (500 + 99.75) = 0.033
+await setv('#pos-cap', 1000); await setv('#pos-risk', 2); await setv('#pos-entry', 100000); await setv('#pos-stop', 99500); await setv('#pos-target', '');
+await sleep(150);
+ok((await text('#pos-qty')).startsWith('0.033'), '改价格后重新计算: ' + await text('#pos-qty'));
+ok((await text('#pos-profit')) === '—', '不填目标价也能算');
+// 止损放到上方 = 做空
+await setv('#pos-stop', 100500);
+await sleep(100);
+ok((await text('#pos-side')) === '做空', '止损在上方判为做空');
+// 杠杆拉满 + 止损放远: 应提示先强平
+await setv('#pos-stop', 98000); await tap(page, '#pos-levs .chip[data-lev="125"]');
+await sleep(150);
+ok(await count('.alert[data-warn="liq"]') === 1, '强平价在止损之前要提醒');
+await tap(page, '#pos-levs .chip[data-lev="10"]');
+// 换市场: 中国期货 → 螺纹钢, 10 万元 1%
+await tap(page, '#pos-markets .chip[data-market="cn"]');
+await sleep(200);
+ok((await text('#pos-qty')).trim().endsWith('手'), '期货以手为单位: ' + await text('#pos-qty'));
+ok(await page.evaluate(() => document.querySelector('label[for="pos-lev"]').textContent.includes('保证金比例')), '期货用保证金比例');
+ok((await text('#pos-qty')).startsWith('9'), '螺纹钢 10 万元 2% 风险开 9 手: ' + await text('#pos-qty'));
+await page.select('#pos-inst', 'if2');
+await sleep(200);
+ok((await text('#pos-qty')).startsWith('0') && await count('.alert[data-warn="nomargin"]') === 1, '10 万元开不了一手沪深300, 提示保证金不够');
+await S('15-pos-cn');
+await tap(page, '#pos-markets .chip[data-market="index"]');
+await sleep(200);
+ok(await count('.alert[data-warn="small"]') === 1, '1 万美元做 ES: 一手都开不了要提醒');
+await tap(page, '#pos-markets .chip[data-market="fx"]');
+await sleep(150);
+ok((await text('#pos-qty')).startsWith('0.64'), '外汇示例 2% 风险 0.64 手: ' + await text('#pos-qty'));
+// 凯利: 负期望; 再用模拟成绩; 套用四分之一凯利
+await setv('#k-p', 30); await setv('#k-b', 1);
+await sleep(150);
+ok((await text('#k-full')) === '不下注' && await count('#k-compare') === 0, '负期望不给仓位');
+await tap(page, '#k-from-sim');
+await sleep(200);
+await setv('#k-p', 50); await setv('#k-b', 2);
+await sleep(200);
+ok((await text('#k-full')) === '25%', '胜率 50% 盈亏比 2 → 全凯利 25%, 实际 ' + await text('#k-full'));
+await tap(page, '#k-compare [data-apply="¼ 凯利"]');
+await sleep(250);
+ok(await page.evaluate(() => document.querySelector('#pos-risk').value) === '6.25', '套用 ¼ 凯利 → 每笔 6.25%');
+ok(await count('.alert[data-warn="risk"]') === 1, '风险超过 5% 要提醒');
+st = await store();
+ok(st.settings.pos && st.settings.pos.market === 'fx' && st.settings.pos.riskPct === 6.25, '仓位页的输入已保存');
+await page.reload({ waitUntil: 'networkidle0' });
+await sleep(300);
+ok(await page.evaluate(() => document.querySelector('#pos-risk').value) === '6.25' && await page.evaluate(() => document.querySelector('#pos-markets .chip.on').textContent) === '外汇', '刷新后恢复上次的输入');
+// 曲线悬停
+await page.evaluate(() => document.querySelector('#k-chart').scrollIntoView({ block: 'center' }));
+await sleep(200);
+const kc = await (await page.$('#k-chart')).boundingBox();
+await page.mouse.move(kc.x + kc.width * 0.4, kc.y + kc.height * 0.5);
+await sleep(150);
+ok(await page.evaluate(() => { const t = document.querySelector('#k-chart .curve-tip'); return t && t.style.display !== 'none' && /倍凯利/.test(t.textContent); }), '凯利曲线悬停提示');
+await S('15-pos-kelly');
+await page.mouse.move(2, 2);
 
 /* ---- 复习 ---- */
 console.log('复习');

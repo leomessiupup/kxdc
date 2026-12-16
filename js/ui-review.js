@@ -31,7 +31,7 @@
         !total ? h('button', { class: 'btn pri big', onclick: function () { UI.go('learn'); } }, '去学习') : null)));
     page.appendChild(h('div', { class: 'sec-h' }, h('h3', { text: '术语表' }), h('span', { class: 'tiny muted', text: '已收入 ' + total + ' 张卡片' })));
     page.appendChild(h('button', { class: 'card pad row', style: 'width:100%;text-align:left', id: 'to-terms', onclick: function () { UI.go('review/terms'); } },
-      h('div', { class: 'grow' }, h('b', { text: '全部术语（中英对照）' }), h('div', { class: 'small muted', text: 'Brooks 的体系有一套自己的词汇。读原著、看原版课程时用得上。' })), PA.icon('next', 20)));
+      h('div', { class: 'grow' }, h('b', { text: '全部术语（中英对照）' }), h('div', { class: 'small muted', text: 'Brooks 和 ICT 各有一套自己的词汇。读原著、看原版课程时用得上。' })), PA.icon('next', 20)));
     view.appendChild(page);
   });
 
@@ -141,7 +141,7 @@
 
   function glossary(view) {
     var page = h('div', { class: 'page' }, UI.topbar('术语表', 'review'));
-    var input = h('input', { type: 'search', placeholder: '搜索中文或英文，例如 H2、楔形、breakout', id: 'term-q',
+    var input = h('input', { type: 'search', placeholder: '搜索中文或英文，例如 H2、楔形、FVG、breakout', id: 'term-q',
       style: 'width:100%;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);margin-top:6px' });
     var list = h('div');
     page.appendChild(input); page.appendChild(list);
@@ -159,7 +159,7 @@
         });
         if (!rows.length) return;
         any = true;
-        list.appendChild(h('div', { class: 'sec-h', style: 'margin-bottom:0' }, h('h3', { text: '第' + st.no + '阶段 · ' + st.title })));
+        list.appendChild(h('div', { class: 'sec-h', style: 'margin-bottom:0' }, h('h3', { text: C.stageLabel(st) + ' · ' + st.title })));
         rows.forEach(function (r) { list.appendChild(r); });
       });
       if (!any) list.appendChild(h('div', { class: 'empty', text: '没有找到「' + input.value + '」' }));

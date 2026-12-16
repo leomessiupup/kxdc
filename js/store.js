@@ -14,7 +14,9 @@
     oneBar: true,         // 挂单只管下一根K线, 没成交自动撤
     showEma: true, showNums: true, showCounts: false,
     hideDate: true,       // 回放时隐藏日期, 结束后揭晓
-    segLen: 120           // 连续行情每局走多少根
+    segLen: 120,          // 连续行情每局走多少根
+    track: 'pa',          // 学习页当前显示的课程线: pa = 价格行为 | smc = ICT / SMC
+    pos: null             // 仓位计算页上次填的内容 (市场、品种、本金、杠杆、价格…)
   };
 
   function blank() {

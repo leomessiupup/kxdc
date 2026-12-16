@@ -1,7 +1,7 @@
 {
   "name": "K线道场 · 价格行为训练",
   "short_name": "K线道场",
-  "description": "Al Brooks 价格行为学习与模拟交易训练：系统课程、识图训练、逐根K线回放",
+  "description": "价格行为与 ICT / SMC 学习、模拟交易训练、仓位计算",
   "lang": "zh-CN",
   "start_url": "./index.html",
   "scope": "./",
