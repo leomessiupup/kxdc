@@ -366,4 +366,20 @@
     function q(arr, k) { return arr[Math.min(arr.length - 1, Math.floor(arr.length * k))]; }
     return { n: n, median: q(ends, 0.5), p5: q(ends, 0.05), p95: q(ends, 0.95), ddMedian: q(dds, 0.5), dd95: q(dds, 0.95), dd30: deep / paths, dd50: half / paths };
   };
+  /* ---------- 交易日志 ---------- */
+  /* 方向由止损和入场的相对位置决定, 和仓位计算一致 */
+  P.tradeSide = function (entry, stop) { return stop < entry ? 'long' : 'short'; };
+  /* 一笔交易的结果是几 R: 价格盈亏 ÷ 初始止损距离 (不含手续费) */
+  P.tradeR = function (entry, stop, exit) {
+    var risk = Math.abs(entry - stop);
+    if (!(risk > 0) || !isFinite(exit)) return NaN;
+    return (stop < entry ? 1 : -1) * (exit - entry) / risk;
+  };
+  /* 胜率的 95% 误差范围 (正负多少, 0~1): 样本越小越宽 */
+  P.winRateMargin = function (n, p) {
+    if (!(n > 0)) return NaN;
+    if (p == null || !isFinite(p)) p = 0.5;
+    p = Math.min(0.9, Math.max(0.1, p));
+    return 1.96 * Math.sqrt(p * (1 - p) / n);
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

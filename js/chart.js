@@ -119,6 +119,9 @@
       if (!n || !bars.length) return;
 
       var padR = fig ? 8 : 62, padB = fig ? 6 : 22, padT = fig ? 6 : 24, padL = fig ? 8 : 0;
+      // 示意图下方的成交量栏 (只有K线带 v 时才有)
+      var volH = fig && opts.showVol ? 80 : 0, volBase = H - padB;
+      padB += volH;
       var plotW = W - padR - padL, plotH = H - padT - padB;
       var barW, right;
       if (fig) {
@@ -182,14 +185,14 @@
       }
 
       ctx.save();
-      ctx.beginPath(); ctx.rect(padL, 0, plotW, H - padB); ctx.clip();
+      ctx.beginPath(); ctx.rect(padL, 0, plotW, H - padB + volH); ctx.clip();
 
       // 色带、矩形 (在K线下面)
       marks.forEach(function (m) {
         if (m.t === 'zone') {
           var x1 = X(m.i1) - barW / 2, x2 = X(m.i2) + barW / 2, c = tone(m.color || 'accent');
           ctx.fillStyle = alpha(c, 0.10);
-          ctx.fillRect(x1, padT, x2 - x1, plotH);
+          ctx.fillRect(x1, padT, x2 - x1, plotH + volH);
           if (m.text) { ctx.fillStyle = c; ctx.font = '600 12px ' + FONT; ctx.textAlign = 'center'; ctx.fillText(m.text, (x1 + x2) / 2, padT + 10); }
         } else if (m.t === 'box') {
           var bx1 = X(m.i1) - barW / 2, bx2 = X(m.i2) + barW / 2, by1 = Y(Math.max(m.p1, m.p2)), by2 = Y(Math.min(m.p1, m.p2)), bc = tone(m.color || 'accent');
@@ -242,6 +245,34 @@
         ctx.fillRect(xc, yh, 1, Math.max(1, yl - yh));
         var top = Math.min(yo, yc);
         ctx.fillRect(xc - half, top, bw, Math.max(1, Math.abs(yc - yo)));
+      }
+
+      // 成交量 (上面留两行写字, 被标注的那几根画成实色)
+      if (volH) {
+        var vMax = 0, vSep = volBase - volH + 4.5, vTop = vSep + 35, vLab = {};
+        for (i = iMin; i <= iMax; i++) if (bars[i].v > vMax) vMax = bars[i].v;
+        marks.forEach(function (m) { if (m.t === 'vol') vLab[m.i] = 1; });
+        ctx.strokeStyle = col.grid; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(padL, vSep); ctx.lineTo(padL + plotW, vSep); ctx.stroke();
+        var vw = Math.max(2, bw - 2);
+        for (i = iMin; i <= iMax; i++) {
+          b = bars[i];
+          var vh = Math.max(2, Math.round((b.v || 0) / (vMax || 1) * (volBase - vTop)));
+          ctx.fillStyle = alpha(b.c > b.o ? col.up : b.c < b.o ? col.down : col.mute, vLab[i] ? 1 : 0.5);
+          ctx.fillRect(Math.round(X(i)) - Math.floor(vw / 2), volBase - vh, vw, vh);
+        }
+        ctx.font = '10px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = col.faint;
+        ctx.fillText('成交量', padL + 2, vSep + 10);
+        var vRows = [[[padL, padL + 8 + ctx.measureText('成交量').width]], []];
+        ctx.font = '600 11px ' + FONT; ctx.textAlign = 'center';
+        marks.filter(function (m) { return m.t === 'vol' && bars[m.i] && m.text; }).sort(function (p, q) { return p.i - q.i; }).forEach(function (m) {
+          var tw = ctx.measureText(m.text).width / 2 + 4, tx = PA.clamp(X(m.i), padL + tw, padL + plotW - tw), row = 0;
+          function hit(r) { return vRows[r].some(function (o) { return tx - tw < o[1] && tx + tw > o[0]; }); }
+          if (hit(0)) row = hit(1) ? 0 : 1;
+          vRows[row].push([tx - tw, tx + tw]);
+          ctx.fillStyle = tone(m.color || 'ink');
+          ctx.fillText(m.text, tx, vSep + 10 + row * 13);
+        });
       }
 
       // 每根K线上下已经占用的高度 (避免文字叠在一起)
@@ -635,8 +666,8 @@
   /* 课程里的示意图: 一行搞定 */
   PA.figure = function (host, spec, height) {
     var built = PA.fig.build(spec);
-    host.style.height = (height || spec.hgt || 230) + 'px';
-    var c = PA.chart(host, { mode: 'fig', showEma: built.showEma, figBarW: spec.bw });
+    host.style.height = ((height || spec.hgt || 230) + (built.hasVol ? 72 : 0)) + 'px';
+    var c = PA.chart(host, { mode: 'fig', showEma: built.showEma, showVol: built.hasVol, figBarW: spec.bw });
     c.setData(built.bars, built.bars.length, { ema: built.ema });
     c.setMarks(built.marks);
     return c;

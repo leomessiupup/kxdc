@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = f => vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 ['js/util.js', 'js/ta.js', 'js/fig.js', 'js/course/00-core.js'].forEach(load);
-fs.readdirSync(path.join(ROOT, 'js/course')).filter(f => /^\d\d-s/.test(f)).sort().forEach(f => load('js/course/' + f));
+fs.readdirSync(path.join(ROOT, 'js/course')).filter(f => /^[1-9]\d-/.test(f)).sort().forEach(f => load('js/course/' + f));
 const u = PA.course.unit(process.argv[2]);
 if (!u) { console.log('没有这个单元。可用: ' + PA.course.all().map(x => x.id).join(' ')); process.exit(1); }
 for (const c of u.cards) for (const f of (c.figs || (c.fig ? [c.fig] : []))) {

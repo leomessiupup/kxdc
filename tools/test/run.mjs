@@ -345,6 +345,31 @@ section('仓位计算');
   ok(P.decimals(0.001) === 3 && P.decimals(1) === 0 && P.decimals(0.00001) === 5, '小数位数');
 }
 
+/* ---------- 交易日志 ---------- */
+{
+  section('交易日志');
+  const P = PA.pos, near = (a, b, tol, name) => ok(Math.abs(a - b) < tol, name, `得到 ${a}, 期望 ${b}`);
+  ok(P.tradeSide(100, 98) === 'long' && P.tradeSide(100, 103) === 'short', '方向由止损位置决定');
+  near(P.tradeR(100, 98, 105), 2.5, 1e-9, '做多: 100 入场, 98 止损, 105 出场 = +2.5R');
+  near(P.tradeR(100, 98, 99), -0.5, 1e-9, '做多提前平在 99 = -0.5R');
+  near(P.tradeR(100, 98, 98), -1, 1e-9, '打到止损 = -1R');
+  near(P.tradeR(100, 103, 94), 2, 1e-9, '做空: 100 入场, 103 止损, 94 出场 = +2R');
+  near(P.tradeR(100, 103, 104.5), -1.5, 1e-9, '做空滑过止损 = -1.5R');
+  ok(isNaN(P.tradeR(100, 100, 105)) && isNaN(P.tradeR(100, 98, NaN)), '止损等于入场或没有出场价时不给结果');
+  near(P.winRateMargin(30, 0.5), 0.179, 0.001, '30 笔的胜率误差约 ±18 个百分点');
+  near(P.winRateMargin(100, 0.5), 0.098, 0.001, '100 笔约 ±10');
+  near(P.winRateMargin(400, 0.5), 0.049, 0.001, '400 笔约 ±5');
+  ok(P.winRateMargin(10, 1) > 0.15 && isNaN(P.winRateMargin(0, 0.5)), '全胜的小样本不会算出 0 误差');
+  // 课程里引用的几个数字
+  const bin = (n, p, k) => { let s = 0; for (let w = k; w <= n; w++) { let c = 1; for (let i = 0; i < w; i++) c = c * (n - i) / (i + 1); s += c * p ** w * (1 - p) ** (n - w); } return s; };
+  near(bin(20, 0.5, 12), 0.25, 0.01, '真实胜率 50%, 20 笔里赢 12 笔以上的概率约 25%');
+  near(bin(30, 1 / 3, 12), 0.28, 0.01, '零期望的方法 30 笔里表现出 +0.2R 以上的概率约 28%');
+  near(1.96 * Math.sqrt(0.4 * 4 + 0.6 - 0.04) / Math.sqrt(200), 0.20, 0.01, '胜率 40% 盈亏比 2: 200 笔时期望的误差约 ±0.20R');
+  near(P.runProb(0.5, 5, 100), 0.81, 0.01, '胜率 50%: 100 笔里连亏 5 笔以上约 81%');
+  near(P.runProb(0.5, 7, 100), 0.32, 0.01, '连亏 7 笔以上约 32%');
+  near(P.runProb(0.6, 6, 100), 0.87, 0.01, '胜率 40%: 连亏 6 笔以上约 87%');
+}
+
 /* ---------- 课程内容 ---------- */
 if (fs.existsSync(path.join(ROOT, 'js/course'))) {
   const files = fs.readdirSync(path.join(ROOT, 'js/course')).filter(f => f.endsWith('.js')).sort();
@@ -379,9 +404,18 @@ if (fs.existsSync(path.join(ROOT, 'js/course'))) {
         for (const t of (u.terms || [])) { terms++; ok(t.length === 3 && t[0] && t[1] && t[2], u.id + ' 术语三项齐全', JSON.stringify(t)); }
       }
     }
-    ok(C.TRACKS.length === 2 && C.all('pa').length === 36 && C.all('smc').length >= 12 && C.all().length === C.all('pa').length + C.all('smc').length, '两条课程线', `${C.all('pa').length} + ${C.all('smc').length}`);
-    ok(C.next('plan') === null && C.next('smc-vs-pa') === null && C.next('smc-intro').id === 'structure', '下一课不会跨课程线');
-    ok(C.stageLabel(C.stage('s3')) === '第三阶段' && C.stageLabel(C.stage('m2')) === 'ICT / SMC · 第二阶段', '阶段名称');
+    ok(C.TRACKS.length === 4 && C.all('pa').length === 36 && C.all('smc').length === 15 && C.all('wy').length === 10 && C.all('sys').length === 6, '四条课程线', C.TRACKS.map(t => C.all(t.id).length).join(' + '));
+    ok(C.all().length === C.TRACKS.reduce((n, t) => n + C.all(t.id).length, 0) && C.stages.every(s => C.TRACKS.some(t => t.id === s.track)), '每个阶段都属于一条课程线');
+    ok(C.next('plan') === null && C.next('smc-vs-pa') === null && C.next('wy-vs') === null && C.next('schools') === null && C.next('smc-intro').id === 'structure' && C.next('vsa').id === 'accum', '下一课不会跨课程线');
+    ok(C.stageLabel(C.stage('s3')) === '第三阶段' && C.stageLabel(C.stage('m2')) === 'ICT / SMC · 第二阶段' && C.stageLabel(C.stage('w3')) === '威科夫 · 第三阶段' && C.stageLabel(C.stage('x1')) === '交易体系 · 第一阶段', '阶段名称');
+    {
+      const v = PA.fig.build({ s: '+1#2 -0.5 +1.2#0.4@x', m: [['vol', 'x', '缩量']] });
+      ok(v.hasVol && v.bars[0].v === 2 && v.bars[2].v === 0.4 && v.bars[1].v > 0 && v.marks[0].t === 'vol' && v.marks[0].i === 2, '示意图成交量: #写法与默认量');
+      const nv = PA.fig.build({ s: '+1 -0.5 +1.2*2@x' });
+      ok(!nv.hasVol && nv.bars[0].v === undefined && nv.bars.length === 4 && nv.names.x === 3, '没写 # 的示意图不带成交量, 老写法不受影响');
+      const wy = C.all('wy').reduce((n, u) => n + u.cards.reduce((k, c) => k + (c.figs || (c.fig ? [c.fig] : [])).filter(f => PA.fig.build(f).hasVol).length, 0), 0);
+      ok(wy >= 8, '威科夫课程的示意图带成交量', String(wy));
+    }
     // (选项在页面上会随机打乱, 所以这里不检查正确答案的位置分布)
     console.log(`    ${C.stages.length} 个阶段, ${units} 个单元, ${figs} 张示意图, ${quiz} 道题, ${terms} 个术语`);
   }

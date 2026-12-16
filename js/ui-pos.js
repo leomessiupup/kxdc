@@ -56,7 +56,9 @@
       if (ro) { ro.disconnect(); ro = null; }
       PA.clear(page);
       var c = cur(), sp = c.spec;
-      page.appendChild(h('h1', { class: 'title', text: '仓位计算' }));
+      page.appendChild(h('div', { class: 'row wrap' },
+        h('h1', { class: 'title grow', text: '仓位计算' }),
+        h('button', { class: 'btn sm', id: 'pos-journal', onclick: function () { UI.go('journal'); } }, PA.icon('cards', 15), '交易日志' + (S.journal().length ? '（' + S.journal().length + '）' : ''))));
       page.appendChild(h('p', { class: 'sub', text: '先定这一笔最多亏多少，再倒推该开多少。杠杆只决定占用多少保证金，不决定风险。' }));
 
       /* 市场类型 */
@@ -273,6 +275,9 @@
       if (r.wipe != null) rows.push(['本金亏完的价格', P.fmt(r.wipe, pd) + '（距入场 ' + P.pct(r.wipePct) + '）']);
       else if (r.qty > 0) rows.push(['本金亏完的价格', long ? '跌到 0 也亏不完' : '—']);
       outEl.appendChild(h('div', { class: 'card kv-list mt12' }, rows.map(function (x) { return h('div', { class: 'kv-row' }, h('span', { text: x[0] }), h('b', { text: x[1] })); })));
+      if (r.qty > 0) outEl.appendChild(h('button', { class: 'btn block mt12', id: 'pos-log', onclick: function () {
+        UI.journalDraft({ name: c.inst.name, entry: a.entry, stop: a.stop, target: isFinite(a.target) ? a.target : null, qty: r.qty, unit: sp.unit });
+      } }, PA.icon('cards', 16), '把这一单记入交易日志'));
       paintKelly();
     }
     function tile(k, v, s, cls, id) {

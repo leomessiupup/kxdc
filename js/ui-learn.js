@@ -19,7 +19,7 @@
     var page = h('div', { class: 'page' });
 
     page.appendChild(h('div', { class: 'hero' },
-      h('div', { class: 'brand' }, 'K线道场', h('small', { text: '价格行为 · ICT / SMC · 模拟训练 · 仓位计算' })),
+      h('div', { class: 'brand' }, 'K线道场', h('small', { text: '价格行为 · ICT / SMC · 威科夫 · 模拟训练 · 仓位与日志' })),
       h('div', { class: 'pulse' },
         h('div', null, h('b', { text: String(S.streak()) }), h('span', { text: '连续天数' })),
         h('div', null, h('b', { text: read + '/' + all.length }), h('span', { text: '已学单元' })),
@@ -44,7 +44,7 @@
     page.appendChild(h('div', { class: 'quick' },
       h('button', { class: 'card', onclick: function () { UI.go('sim'); } }, h('b', { text: '模拟交易' }), h('span', { text: '逐根回放真实行情' })),
       h('button', { class: 'card', onclick: function () { UI.go('drills'); } }, h('b', { text: '识图训练' }), h('span', { text: '把定义练成直觉' })),
-      h('button', { class: 'card', onclick: function () { UI.go('pos'); } }, h('b', { text: '仓位计算' }), h('span', { text: '凯利公式、杠杆与保证金' })),
+      h('button', { class: 'card', onclick: function () { UI.go('pos'); } }, h('b', { text: '仓位与日志' }), h('span', { text: '算清手数，记下每一笔' })),
       h('button', { class: 'card', onclick: function () { UI.go('review'); } }, h('b', { text: due ? due + ' 张待复习' : '复习' }), h('span', { text: '按记忆曲线回顾' }))));
 
     C.stagesOf(track.id).forEach(function (st) {

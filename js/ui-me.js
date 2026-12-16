@@ -88,6 +88,8 @@
       }));
   }
 
+  UI.groupTable = groupTable;
+
   /* ---------- 设置里的小控件 ---------- */
   function row(title, desc, control) {
     return h('div', { class: 'set-row' }, h('div', { class: 'grow', style: 'min-width:180px' }, h('b', { text: title }), desc ? h('small', { text: desc }) : null), control);
@@ -164,6 +166,15 @@
       page.appendChild(h('div', { class: 'card tbl-wrap' }, PA.simSessionTable(S.sessions().slice(-12).reverse())));
     }
 
+    /* 交易日志 */
+    var jn = S.journal(), jc = jn.filter(function (t) { return t.status === 'closed' && isFinite(t.r); }), js = PA.sim.stats(jc);
+    page.appendChild(h('div', { class: 'sec-h' }, h('h3', { text: '交易日志' }), h('span', { class: 'tiny muted', text: jn.length ? jc.length + ' 笔已平仓 · ' + (jn.length - jc.length) + ' 笔持仓中' : '实盘或模拟盘手动记的每一笔' })));
+    page.appendChild(h('div', { class: 'card pad row wrap', id: 'me-journal' },
+      h('div', { class: 'grow', style: 'min-width:200px' }, jc.length
+        ? [h('b', { class: js.sumR > 0.004 ? 'pos' : js.sumR < -0.004 ? 'neg' : '', text: '合计 ' + PA.fmtR(js.sumR) }), h('span', { class: 'muted', text: '　胜率 ' + PA.fmtPct(js.winRate) + ' · 每笔 ' + PA.fmtR(js.avgR) })]
+        : h('span', { class: 'muted', text: '入场前记计划，出场后记结果，按形态和是否遵守计划统计。' })),
+      h('button', { class: 'btn pri', onclick: function () { UI.go('journal'); } }, '打开日志')));
+
     /* 设置 */
     page.appendChild(h('div', { class: 'sec-h' }, h('h3', { text: '设置' })));
     page.appendChild(h('div', { class: 'card', id: 'settings' },
@@ -212,6 +223,7 @@
       '**K线道场** 是一个帮助自学 Al Brooks 价格行为方法和 ICT / SMC 概念的练习工具：先读课文，再做专项训练，然后在真实历史行情上逐根回放、模拟交易，下单前用「仓位」页算清楚该开多少。\n\n' +
       '- 课程内容是按 Brooks 公开著作与课程的体系，用自己的话整理的学习笔记，**不是官方教材**，也不能替代原著。想系统学习，请阅读他的《Trading Price Action》三部曲和 Brooks Trading Course。\n' +
       '- 「ICT / SMC」课程线是对 Inner Circle Trader 公开教学和交易社区常用概念的学习整理，同样**不是官方教材**。其中关于「机构」「算法」的说法无法验证，请把它当作一套描述价格的词汇，用自己的统计来检验。\n' +
+      '- 「威科夫」课程线依据 Richard D. Wyckoff 的方法和后人的整理写成，「交易体系」课程线是各流派通用的统计与纪律常识，都是学习笔记。\n' +
       '- 「仓位」页里的合约规格、保证金比例和手续费是常见取值，会随交易所和经纪商调整，**下单前以实际为准**。\n' +
       '- 模拟撮合只使用开高低收四个价格，没有滑点、手续费和流动性的影响，成绩会比实盘**乐观**。\n' +
       '- 内置行情是公开的历史数据，仅用于练习；本工具不提供任何实时行情。\n' +

@@ -24,7 +24,7 @@ console.log('学习');
 ok(await count('.u-row') === 36, '目录应有 36 课, 实际 ' + await count('.u-row'));
 await S('01-learn');
 // 切到 ICT / SMC 课程线, 再切回来
-ok(await count('.track') === 2, '两条课程线');
+ok(await count('.track') === 4, '四条课程线');
 await tap(page, '.track[data-track="smc"]');
 await sleep(300);
 ok(await count('.u-row') === 15, 'ICT / SMC 应有 15 课, 实际 ' + await count('.u-row'));
@@ -37,6 +37,23 @@ await go(page, 'unit/model');
 await sleep(300);
 ok(await count('.figure canvas') === 2, '入场模型一课有两张示意图');
 await S('02-unit-smc');
+// 威科夫: 10 课, 示意图带成交量; 交易体系: 6 课
+await go(page, 'learn');
+await tap(page, '.track[data-track="wy"]');
+await sleep(300);
+ok(await count('.u-row') === 10 && (await text('.track.on b')) === '威科夫', '威科夫应有 10 课, 实际 ' + await count('.u-row'));
+await go(page, 'unit/accum');
+await sleep(350);
+ok((await text('.lesson-kicker')).startsWith('威科夫 · 第二阶段'), '威科夫课文的阶段名: ' + await text('.lesson-kicker'));
+ok(await page.evaluate(() => { const hs = document.querySelectorAll('.figure .k-host'); return hs.length === 1 && hs[0].clientHeight > 300 && !/出错/.test(hs[0].textContent); }), '带成交量的示意图更高, 而且画出来了');
+await S('02-unit-wy');
+await go(page, 'learn');
+await tap(page, '.track[data-track="sys"]');
+await sleep(300);
+ok(await count('.u-row') === 6, '交易体系应有 6 课, 实际 ' + await count('.u-row'));
+await go(page, 'unit/schools');
+await sleep(300);
+ok(await count('.figure canvas') === 1 && !(await page.evaluate(() => /出错/.test(document.querySelector('.view').textContent))), '三派对照一课的示意图');
 await go(page, 'learn');
 await tap(page, '.track[data-track="pa"]');
 await sleep(250);
@@ -273,6 +290,84 @@ await sleep(150);
 ok(await page.evaluate(() => { const t = document.querySelector('#k-chart .curve-tip'); return t && t.style.display !== 'none' && /倍凯利/.test(t.textContent); }), '凯利曲线悬停提示');
 await S('15-pos-kelly');
 await page.mouse.move(2, 2);
+
+/* ---- 交易日志 ---- */
+console.log('交易日志');
+const hash = () => page.evaluate(() => location.hash);
+const valOf = sel => page.evaluate(s => document.querySelector(s).value, sel);
+// 从仓位页把算好的一单带过来
+const posEntry = await valOf('#pos-entry'), posStop = await valOf('#pos-stop');
+await tap(page, '#pos-log');
+await sleep(350);
+ok((await hash()) === '#/journal/new' && await count('#j-form') === 1, '从仓位页进入记一笔');
+ok((await valOf('#j-name')).length > 2 && (await valOf('#j-entry')) === posEntry && (await valOf('#j-stop')) === posStop && parseFloat(await valOf('#j-qty')) > 0, '品种、价格和数量已带过来: ' + await valOf('#j-name') + ' ' + await valOf('#j-entry') + ' ' + await valOf('#j-qty'));
+ok(/做多|做空/.test(await text('#j-side')), '方向自动判断: ' + await text('#j-side'));
+ok(await page.evaluate(() => document.querySelector('.nav-b.on').getAttribute('data-nav')) === 'pos', '日志页归在「仓位」下');
+await tap(page, '#j-tags .chip[data-tag="突破回调"]');
+await setv('#j-note', '回踩不破前高，顺势');
+await S('16-journal-new');
+await tap(page, '#j-save');
+await sleep(250);
+ok(await count('#j-open .j-card') === 1 && await count('#j-form') === 0, '保存后出现在持仓中');
+// 手动记一笔做空: 100 入场, 102 止损, 96 目标
+await tap(page, '#j-new');
+await sleep(150);
+await setv('#j-entry', 100); await setv('#j-stop', 98); await setv('#j-target', 97);
+await tap(page, '#j-save');
+await sleep(150);
+ok(await count('#j-form') === 1 && await count('#j-open .j-card') === 1, '没填品种不能保存');
+await setv('#j-name', '测试品种');
+await tap(page, '#j-save');
+await sleep(150);
+ok(await count('#j-form') === 1 && await count('#j-open .j-card') === 1, '目标价在错误的一边不能保存');
+await setv('#j-stop', 102); await setv('#j-target', 96);
+await sleep(100);
+ok(/做空/.test(await text('#j-side')) && /盈亏比 2/.test(await text('#j-side')), '做空, 盈亏比 2: ' + await text('#j-side'));
+await tap(page, '#j-tags .chip[data-tag="失败突破"]');
+await tap(page, '#j-save');
+await sleep(250);
+ok(await count('#j-open .j-card') === 2, '两笔持仓');
+st = await store();
+ok(st.journal.length === 2 && st.journal[1].side === 'short' && st.journal[1].status === 'open' && st.journal[0].tag === '突破回调' && st.journal[0].qty > 0, '日志已写入存档');
+// 平仓: 做空那笔到达目标 = +2R, 按计划
+await tap(page, '#j-open .j-card:first-child [data-close]');
+await sleep(150);
+await tap(page, '#j-hit-target');
+await sleep(100);
+ok((await text('#j-exit-r')) === '结果 +2.00R', '出场价填目标 → +2R: ' + await text('#j-exit-r'));
+await S('16-journal-close');
+await tap(page, '#j-close-ok');
+await sleep(250);
+ok(await count('#j-open .j-card') === 1 && await count('#j-closed tr') === 2, '平仓后移到已平仓');
+ok((await text('#j-stats .tile .v')) === '+2.00R' && /样本只有 1 笔/.test(await text('#j-sample')) && /还谈不上统计/.test(await text('#j-sample')), '统计与样本量提示: ' + await text('#j-sample'));
+// 另一笔打到止损, 计划外
+await tap(page, '#j-open .j-card:first-child [data-close]');
+await sleep(150);
+await tap(page, '#j-hit-stop');
+await tap(page, '#j-plan button:nth-child(2)');
+await setv('#j-review', '追进去的，没等回踩');
+await tap(page, '#j-close-ok');
+await sleep(250);
+ok(await count('#j-empty') === 1 && await count('#j-closed tr') === 3, '全部平仓');
+ok((await text('#j-stats .tile .v')) === '+1.00R' && await count('#j-by-plan tr') === 3 && await count('#j-by-tag tr') === 3, '合计 +1R, 按执行和形态各分两组');
+ok(await page.evaluate(() => Array.from(document.querySelectorAll('#j-by-plan tr')).some(r => /计划外/.test(r.textContent) && /-1\.00R/.test(r.textContent))), '计划外的一组是 -1R');
+st = await store();
+ok(st.journal.every(t => t.status === 'closed') && st.journal[0].r === -1 && st.journal[0].plan === false && st.journal[1].r === 2 && st.journal[1].plan === true, '平仓结果已保存: ' + JSON.stringify(st.journal.map(t => [t.r, t.plan])));
+await S('16-journal');
+await page.reload({ waitUntil: 'networkidle0' });
+await sleep(300);
+ok(await count('#j-closed tr') === 3, '刷新后日志还在');
+await go(page, 'pos', 300);
+ok(/交易日志（2）/.test(await text('#pos-journal')), '仓位页显示日志笔数: ' + await text('#pos-journal'));
+await go(page, 'me', 300);
+ok(/合计 \+1\.00R/.test(await text('#me-journal')), '「我的」页有日志小结: ' + await text('#me-journal'));
+// 删除一条
+await go(page, 'journal', 300);
+await tap(page, '#j-closed tr:nth-child(2) .iconbtn');
+await sleep(150);
+await tap(page, '.modal .btn.pri');
+await sleep(250);
+ok(await count('#j-closed tr') === 2 && (await store()).journal.length === 1, '删除一条记录');
 
 /* ---- 复习 ---- */
 console.log('复习');

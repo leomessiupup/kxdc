@@ -1,7 +1,7 @@
 {
   "name": "K线道场 · 价格行为训练",
   "short_name": "K线道场",
-  "description": "价格行为与 ICT / SMC 学习、模拟交易训练、仓位计算",
+  "description": "价格行为、ICT / SMC、威科夫学习，模拟交易训练，仓位计算与交易日志",
   "lang": "zh-CN",
   "start_url": "./index.html",
   "scope": "./",

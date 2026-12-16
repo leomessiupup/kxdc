@@ -15,12 +15,12 @@
     showEma: true, showNums: true, showCounts: false,
     hideDate: true,       // 回放时隐藏日期, 结束后揭晓
     segLen: 120,          // 连续行情每局走多少根
-    track: 'pa',          // 学习页当前显示的课程线: pa = 价格行为 | smc = ICT / SMC
+    track: 'pa',          // 学习页当前显示的课程线: pa | smc | wy | sys
     pos: null             // 仓位计算页上次填的内容 (市场、品种、本金、杠杆、价格…)
   };
 
   function blank() {
-    return { v: 1, settings: {}, units: {}, srs: {}, xp: 0, streak: { last: '', n: 0 }, log: {}, drills: {}, sim: { sessions: [], cur: null } };
+    return { v: 1, settings: {}, units: {}, srs: {}, xp: 0, streak: { last: '', n: 0 }, log: {}, drills: {}, sim: { sessions: [], cur: null }, journal: [] };
   }
   function load() {
     if (mem) return mem;
@@ -32,6 +32,7 @@
     var b = blank();
     for (var k in b) if (mem[k] == null) mem[k] = b[k];
     if (!mem.sim.sessions) mem.sim.sessions = [];
+    if (!Array.isArray(mem.journal)) mem.journal = [];
     return mem;
   }
   var timer = null;
@@ -161,6 +162,36 @@
   };
   S.cur = function () { return load().sim.cur; };
   S.setCur = function (c) { load().sim.cur = c; save(); };
+
+  /* ---------- 交易日志 (实盘或模拟盘手动记的每一笔) ----------
+   * { id, at, name, side, entry, stop, target, qty, unit, tag, note, status: 'open' | 'closed',
+   *   exit, closedAt, r, plan: true | false, review } */
+  S.journal = function () { return load().journal; };
+  S.journalAdd = function (t) {
+    var list = load().journal;
+    t.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    t.at = Date.now();
+    t.status = 'open';
+    t.side = PA.pos.tradeSide(t.entry, t.stop);
+    list.push(t);
+    if (list.length > 3000) list.splice(0, list.length - 3000);
+    saveNow();
+    return t;
+  };
+  S.journalClose = function (id, exit, plan, review) {
+    var t = load().journal.filter(function (x) { return x.id === id; })[0];
+    if (!t) return null;
+    t.status = 'closed'; t.exit = exit; t.closedAt = Date.now();
+    t.r = Math.round(PA.pos.tradeR(t.entry, t.stop, exit) * 1000) / 1000;
+    t.plan = plan !== false; t.review = review || '';
+    saveNow();
+    return t;
+  };
+  S.journalRemove = function (id) {
+    var st = load();
+    st.journal = st.journal.filter(function (x) { return x.id !== id; });
+    saveNow();
+  };
 
   /* ---------- 备份 / 恢复 / 清空 ---------- */
   S.exportJSON = function () { saveNow(); return JSON.stringify(load()); };
